@@ -59,6 +59,7 @@ model Company {
   saleInvoices     SaleInvoice[]
   payments         Payment[]
   auditLogs        AuditLog[]
+  stockAdjustments StockAdjustment[]
 }
 
 model Party {
@@ -102,8 +103,9 @@ model Product {
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
 
-  purchaseItems PurchaseItem[]
-  saleItems     SaleItem[]
+  purchaseItems    PurchaseItem[]
+  saleItems        SaleItem[]
+  stockAdjustments StockAdjustment[]
 
   @@unique([companyId, sku])
   @@index([companyId])
@@ -114,6 +116,7 @@ model PurchaseInvoice {
   companyId   String
   company     Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
   invoiceNo   String
+  partyRef    String?
   date        DateTime
   partyId     String
   party       Party          @relation(fields: [partyId], references: [id])
@@ -150,6 +153,7 @@ model SaleInvoice {
   companyId   String
   company     Company    @relation(fields: [companyId], references: [id], onDelete: Cascade)
   invoiceNo   String
+  partyRef    String?
   date        DateTime
   partyId     String
   party       Party      @relation(fields: [partyId], references: [id])
@@ -211,4 +215,19 @@ model AuditLog {
   createdAt  DateTime    @default(now())
 
   @@index([companyId, createdAt])
+}
+
+model StockAdjustment {
+  id        String   @id @default(cuid())
+  companyId String
+  company   Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  productId String
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  date      DateTime
+  change    Decimal  @db.Decimal(14, 3)
+  reason    String
+  createdAt DateTime @default(now())
+
+  @@index([productId, date])
+  @@index([companyId])
 }
