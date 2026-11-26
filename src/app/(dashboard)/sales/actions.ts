@@ -29,7 +29,8 @@ const itemSchema = z
   });
 
 const invoiceSchema = z.object({
-  invoiceNo: z.string().min(1, "Invoice number is required"),
+  invoiceNo: z.string().trim().min(1, "Invoice number is required"),
+  partyRef: z.string().trim().max(60).optional(),
   partyId: z.string().min(1, "Select a customer"),
   date: z.string().min(1, "Date is required"),
   kind: z.enum(["NORMAL", "RETURN"]).default("NORMAL"),
@@ -52,6 +53,7 @@ function readInvoice(formData: FormData) {
 
   return invoiceSchema.safeParse({
     invoiceNo: formData.get("invoiceNo"),
+    partyRef: formData.get("partyRef") || undefined,
     partyId: formData.get("partyId"),
     date: formData.get("date"),
     kind: formData.get("kind") || "NORMAL",
@@ -93,20 +95,31 @@ function computeInvoiceNoSuggestions(
   return { suggestions, fallback };
 }
 
+/**
+ * Sale invoices offer two numbering styles: the company-wide plain sequence
+ * (75, 76…, continuing from the highest plain number used) and, for
+ * customers with an invoice code, that customer's own series (4ADI-001…).
+ */
 export async function getSaleInvoiceNoSuggestions() {
   const { active } = await requireActiveCompany();
   const [parties, invoices] = await Promise.all([
     prisma.party.findMany({
-      where: { companyId: active.id, type: "CUSTOMER" },
+      where: { companyId: active.id, type: "CUSTOMER", invoicePrefix: { not: null } },
       select: { id: true, invoicePrefix: true },
     }),
-    prisma.saleInvoice.findMany({ where: { companyId: active.id }, select: { invoiceNo: true } }),
+    prisma.saleInvoice.findMany({ where: { companyId: active.id }, select: { invoiceNo: true, kind: true } }),
   ]);
-  return computeInvoiceNoSuggestions(
-    invoices.map((i) => i.invoiceNo),
-    parties,
-    "SALE"
-  );
+  const numbers = invoices.map((i) => i.invoiceNo);
+  const used = new Set(numbers);
+  // Sales and sale returns each keep their own plain sequence (75, 76… and 1, 2…).
+  const nextPlain = (kind: "NORMAL" | "RETURN") => {
+    let n =
+      invoices.reduce((max, i) => (i.kind === kind && /^\d+$/.test(i.invoiceNo) ? Math.max(max, Number(i.invoiceNo)) : max), 0) + 1;
+    while (used.has(String(n))) n++;
+    return String(n);
+  };
+  const { suggestions: byCode } = computeInvoiceNoSuggestions(numbers, parties, "SALE");
+  return { plain: nextPlain("NORMAL"), plainReturn: nextPlain("RETURN"), byCode };
 }
 
 export async function createSale(
@@ -117,7 +130,7 @@ export async function createSale(
   if (!parsed.success) return { error: parsed.error.issues[0]?.message };
 
   const { active } = await requireActiveCompany();
-  const { invoiceNo, partyId, date, notes, items, kind, taxRate } = parsed.data;
+  const { invoiceNo, partyRef, partyId, date, notes, items, kind, taxRate } = parsed.data;
 
   const party = await prisma.party.findUnique({ where: { id: partyId } });
   if (!party || party.companyId !== active.id || party.type !== "CUSTOMER") {
@@ -132,20 +145,6 @@ export async function createSale(
     return { error: "One or more selected products could not be found" };
   }
 
-  if (kind === "NORMAL") {
-    for (const item of items) {
-      if (!item.productId) continue;
-      const product = products.find((p) => p.id === item.productId)!;
-      if (Number(product.currentStock) < Number(item.quantity)) {
-        return {
-          error: `Not enough stock for ${product.name} (available: ${Number(
-            product.currentStock
-          )} ${product.unit})`,
-        };
-      }
-    }
-  }
-
   const existing = await prisma.saleInvoice.findUnique({
     where: { companyId_invoiceNo: { companyId: active.id, invoiceNo } },
   });
@@ -157,11 +156,19 @@ export async function createSale(
   const taxAmount = taxRate ? subtotal * (taxRate / 100) : 0;
   const totalAmount = subtotal + taxAmount;
 
-  await prisma.$transaction(async (tx) => {
-    await tx.saleInvoice.create({
+  const receivedRaw = Number(formData.get("receivedAmount") || 0);
+  const received = kind === "NORMAL" && Number.isFinite(receivedRaw) && receivedRaw > 0 ? Math.round(receivedRaw * 100) / 100 : 0;
+  if (received > totalAmount + 0.005) {
+    return { error: `Amount received (${received.toFixed(2)}) is more than the invoice total (${totalAmount.toFixed(2)})` };
+  }
+  const receivedMethod = String(formData.get("receivedMethod") || "Cash").slice(0, 40);
+
+  const invoiceId = await prisma.$transaction(async (tx) => {
+    const invoice = await tx.saleInvoice.create({
       data: {
         companyId: active.id,
         invoiceNo,
+        partyRef: partyRef || null,
         date: new Date(date),
         partyId,
         kind,
@@ -200,20 +207,39 @@ export async function createSale(
         });
       }
     }
+
+    if (received > 0) {
+      await tx.payment.create({
+        data: {
+          companyId: active.id,
+          partyId,
+          saleInvoiceId: invoice.id,
+          date: new Date(date),
+          amount: received,
+          direction: "IN",
+          method: receivedMethod,
+          reference: `Invoice ${invoiceNo}`,
+        },
+      });
+    }
+    return invoice.id;
   });
 
   revalidatePath("/sales");
   revalidatePath("/products");
+  revalidatePath("/payments");
   revalidatePath(`/parties/${partyId}`);
 
   await logActivity({
     companyId: active.id,
     action: "CREATE",
     entityType: kind === "RETURN" ? "SaleReturn" : "Sale",
-    summary: `${kind === "RETURN" ? "Sale return" : "Sale"} ${invoiceNo} (${party.name}, Rs ${totalAmount.toFixed(2)})`,
+    summary: `${kind === "RETURN" ? "Sale return" : "Sale"} ${invoiceNo} (${party.name}, Rs ${totalAmount.toFixed(2)}${
+      received > 0 ? `, received Rs ${received.toFixed(2)}` : ""
+    })`,
   });
 
-  redirect("/sales");
+  redirect(`/sales/${invoiceId}`);
 }
 
 export async function updateSale(
@@ -225,7 +251,7 @@ export async function updateSale(
   if (!parsed.success) return { error: parsed.error.issues[0]?.message };
 
   const { active } = await requireActiveCompany();
-  const { invoiceNo, partyId, date, notes, items, kind, taxRate } = parsed.data;
+  const { invoiceNo, partyRef, partyId, date, notes, items, kind, taxRate } = parsed.data;
 
   const existing = await prisma.saleInvoice.findUnique({
     where: { id },
@@ -255,37 +281,6 @@ export async function updateSale(
     if (dup) return { error: `Invoice number ${invoiceNo} is already used` };
   }
 
-  // Simulate reversing the old stock impact and applying the new one, on top
-  // of current stock, so we can catch a resulting negative before writing
-  // anything — regardless of how the old/new items and kind differ.
-  const oldProductIds = existing.items.filter((i) => i.productId).map((i) => i.productId!);
-  const allProductIds = [...new Set([...oldProductIds, ...newProductIds])];
-  const freshProducts = await prisma.product.findMany({ where: { id: { in: allProductIds } } });
-  const stockMap = new Map(freshProducts.map((p) => [p.id, Number(p.currentStock)]));
-
-  for (const item of existing.items) {
-    if (!item.productId) continue;
-    const qty = Number(item.quantity);
-    const delta = existing.kind === "RETURN" ? -qty : qty;
-    stockMap.set(item.productId, (stockMap.get(item.productId) ?? 0) + delta);
-  }
-  for (const item of items) {
-    if (!item.productId) continue;
-    const qty = Number(item.quantity);
-    const delta = kind === "RETURN" ? qty : -qty;
-    stockMap.set(item.productId, (stockMap.get(item.productId) ?? 0) + delta);
-  }
-  for (const [productId, stock] of stockMap) {
-    if (stock < -0.0005) {
-      const product = freshProducts.find((p) => p.id === productId);
-      return {
-        error: `Saving this would make stock of ${product?.name ?? "a product"} negative (${stock.toFixed(
-          3
-        )}). Adjust quantities, or fix related purchases/returns first.`,
-      };
-    }
-  }
-
   const subtotal = items.reduce((sum, i) => sum + lineAmount(i), 0);
   const taxAmount = taxRate ? subtotal * (taxRate / 100) : 0;
   const totalAmount = subtotal + taxAmount;
@@ -306,6 +301,7 @@ export async function updateSale(
       where: { id },
       data: {
         invoiceNo,
+        partyRef: partyRef || null,
         date: new Date(date),
         partyId,
         kind,
@@ -358,7 +354,7 @@ export async function updateSale(
   revalidatePath("/products");
   revalidatePath(`/parties/${partyId}`);
   if (existing.partyId !== partyId) revalidatePath(`/parties/${existing.partyId}`);
-  redirect("/sales");
+  redirect(`/sales/${id}`);
 }
 
 export async function deleteSale(formData: FormData) {
@@ -372,14 +368,6 @@ export async function deleteSale(formData: FormData) {
   if (!invoice || invoice.companyId !== active.id) redirect("/sales");
 
   const stockItems = invoice.items.filter((i) => i.productId && i.product);
-
-  if (invoice.kind === "RETURN") {
-    for (const item of stockItems) {
-      if (Number(item.product!.currentStock) < Number(item.quantity)) {
-        redirect(`/sales/${id}?error=stock`);
-      }
-    }
-  }
 
   await prisma.$transaction(async (tx) => {
     for (const item of stockItems) {

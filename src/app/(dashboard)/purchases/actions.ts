@@ -29,7 +29,8 @@ const itemSchema = z
   });
 
 const invoiceSchema = z.object({
-  invoiceNo: z.string().min(1, "Invoice number is required"),
+  invoiceNo: z.string().trim().min(1, "Invoice number is required"),
+  partyRef: z.string().trim().max(60).optional(),
   partyId: z.string().min(1, "Select a supplier"),
   date: z.string().min(1, "Date is required"),
   kind: z.enum(["NORMAL", "RETURN"]).default("NORMAL"),
@@ -52,6 +53,7 @@ function readInvoice(formData: FormData) {
 
   return invoiceSchema.safeParse({
     invoiceNo: formData.get("invoiceNo"),
+    partyRef: formData.get("partyRef") || undefined,
     partyId: formData.get("partyId"),
     date: formData.get("date"),
     kind: formData.get("kind") || "NORMAL",
@@ -117,7 +119,7 @@ export async function createPurchase(
   if (!parsed.success) return { error: parsed.error.issues[0]?.message };
 
   const { active } = await requireActiveCompany();
-  const { invoiceNo, partyId, date, notes, items, kind, taxRate } = parsed.data;
+  const { invoiceNo, partyRef, partyId, date, notes, items, kind, taxRate } = parsed.data;
 
   const party = await prisma.party.findUnique({ where: { id: partyId } });
   if (!party || party.companyId !== active.id || party.type !== "SUPPLIER") {
@@ -132,20 +134,6 @@ export async function createPurchase(
     return { error: "One or more selected products could not be found" };
   }
 
-  if (kind === "RETURN") {
-    for (const item of items) {
-      if (!item.productId) continue;
-      const product = products.find((p) => p.id === item.productId)!;
-      if (Number(product.currentStock) < Number(item.quantity)) {
-        return {
-          error: `Not enough stock of ${product.name} to return (available: ${Number(
-            product.currentStock
-          )} ${product.unit})`,
-        };
-      }
-    }
-  }
-
   const existing = await prisma.purchaseInvoice.findUnique({
     where: { companyId_invoiceNo: { companyId: active.id, invoiceNo } },
   });
@@ -157,11 +145,12 @@ export async function createPurchase(
   const taxAmount = taxRate ? subtotal * (taxRate / 100) : 0;
   const totalAmount = subtotal + taxAmount;
 
-  await prisma.$transaction(async (tx) => {
-    await tx.purchaseInvoice.create({
+  const invoiceId = await prisma.$transaction(async (tx) => {
+    const invoice = await tx.purchaseInvoice.create({
       data: {
         companyId: active.id,
         invoiceNo,
+        partyRef: partyRef || null,
         date: new Date(date),
         partyId,
         kind,
@@ -200,6 +189,7 @@ export async function createPurchase(
         });
       }
     }
+    return invoice.id;
   });
 
   await logActivity({
@@ -212,7 +202,7 @@ export async function createPurchase(
   revalidatePath("/purchases");
   revalidatePath("/products");
   revalidatePath(`/parties/${partyId}`);
-  redirect("/purchases");
+  redirect(`/purchases/${invoiceId}`);
 }
 
 export async function updatePurchase(
@@ -224,7 +214,7 @@ export async function updatePurchase(
   if (!parsed.success) return { error: parsed.error.issues[0]?.message };
 
   const { active } = await requireActiveCompany();
-  const { invoiceNo, partyId, date, notes, items, kind, taxRate } = parsed.data;
+  const { invoiceNo, partyRef, partyId, date, notes, items, kind, taxRate } = parsed.data;
 
   const existing = await prisma.purchaseInvoice.findUnique({
     where: { id },
@@ -254,37 +244,6 @@ export async function updatePurchase(
     if (dup) return { error: `Invoice number ${invoiceNo} is already used` };
   }
 
-  // Simulate reversing the old stock impact and applying the new one, on top
-  // of current stock, so we can catch a resulting negative before writing
-  // anything — regardless of how the old/new items and kind differ.
-  const oldProductIds = existing.items.filter((i) => i.productId).map((i) => i.productId!);
-  const allProductIds = [...new Set([...oldProductIds, ...newProductIds])];
-  const freshProducts = await prisma.product.findMany({ where: { id: { in: allProductIds } } });
-  const stockMap = new Map(freshProducts.map((p) => [p.id, Number(p.currentStock)]));
-
-  for (const item of existing.items) {
-    if (!item.productId) continue;
-    const qty = Number(item.quantity);
-    const delta = existing.kind === "RETURN" ? qty : -qty;
-    stockMap.set(item.productId, (stockMap.get(item.productId) ?? 0) + delta);
-  }
-  for (const item of items) {
-    if (!item.productId) continue;
-    const qty = Number(item.quantity);
-    const delta = kind === "RETURN" ? -qty : qty;
-    stockMap.set(item.productId, (stockMap.get(item.productId) ?? 0) + delta);
-  }
-  for (const [productId, stock] of stockMap) {
-    if (stock < -0.0005) {
-      const product = freshProducts.find((p) => p.id === productId);
-      return {
-        error: `Saving this would make stock of ${product?.name ?? "a product"} negative (${stock.toFixed(
-          3
-        )}). Adjust quantities, or fix related sales/returns first.`,
-      };
-    }
-  }
-
   const subtotal = items.reduce((sum, i) => sum + lineAmount(i), 0);
   const taxAmount = taxRate ? subtotal * (taxRate / 100) : 0;
   const totalAmount = subtotal + taxAmount;
@@ -305,6 +264,7 @@ export async function updatePurchase(
       where: { id },
       data: {
         invoiceNo,
+        partyRef: partyRef || null,
         date: new Date(date),
         partyId,
         kind,
@@ -357,7 +317,7 @@ export async function updatePurchase(
   revalidatePath("/products");
   revalidatePath(`/parties/${partyId}`);
   if (existing.partyId !== partyId) revalidatePath(`/parties/${existing.partyId}`);
-  redirect("/purchases");
+  redirect(`/purchases/${id}`);
 }
 
 export async function deletePurchase(formData: FormData) {
@@ -371,14 +331,6 @@ export async function deletePurchase(formData: FormData) {
   if (!invoice || invoice.companyId !== active.id) redirect("/purchases");
 
   const stockItems = invoice.items.filter((i) => i.productId && i.product);
-
-  if (invoice.kind === "NORMAL") {
-    for (const item of stockItems) {
-      if (Number(item.product!.currentStock) < Number(item.quantity)) {
-        redirect(`/purchases/${id}?error=stock`);
-      }
-    }
-  }
 
   await prisma.$transaction(async (tx) => {
     for (const item of stockItems) {

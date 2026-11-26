@@ -1,4 +1,5 @@
 import "server-only";
+import { cache } from "react";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
@@ -6,9 +7,10 @@ import type { Company } from "@prisma/client";
 
 const COOKIE_NAME = "active_company_id";
 
-export async function listCompanies() {
+// Memoized per request: the layout and the page both need this list.
+export const listCompanies = cache(async () => {
   return prisma.company.findMany({ orderBy: { createdAt: "asc" } });
-}
+});
 
 export async function getActiveCompanyId(companies: Pick<Company, "id">[]) {
   const cookieStore = await cookies();

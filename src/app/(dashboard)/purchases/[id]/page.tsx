@@ -3,7 +3,9 @@ import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { formatMoney, formatDate, formatQty } from "@/lib/format";
 import { PageHeader } from "@/components/PageHeader";
-import { Pencil } from "lucide-react";
+import { Copy, Pencil } from "lucide-react";
+import { WhatsAppButton } from "@/components/WhatsAppButton";
+import { amountInWords } from "@/lib/amountInWords";
 import { PrintButton } from "@/components/PrintButton";
 import { ConfirmSubmitButton } from "@/components/ConfirmSubmitButton";
 import { InvoiceLetterhead } from "@/components/InvoiceLetterhead";
@@ -43,6 +45,8 @@ export default async function PurchaseDetailPage({
     partyLabel: "Supplier",
     partyName: invoice.party.name,
     partyGstin: invoice.party.gstin ?? undefined,
+    partyRef: invoice.partyRef ?? undefined,
+    partyRefLabel: "Supplier's Invoice No.",
     items: invoice.items.map((item) => ({
       label: item.product ? item.product.name : item.description || "",
       qty: item.product ? `${formatQty(item.quantity!)} ${item.product.unit}` : "—",
@@ -54,7 +58,23 @@ export default async function PurchaseDetailPage({
     taxAmount: invoice.taxRate !== null ? formatMoney(invoice.taxAmount.toString()) : undefined,
     total: formatMoney(invoice.totalAmount.toString()),
     notes: invoice.notes ?? undefined,
+    amountInWords: amountInWords(invoice.totalAmount),
   };
+
+  const shareText = [
+    `*${pdfData.docTitle} ${invoice.invoiceNo}*`,
+    invoice.partyRef ? `Supplier's Invoice No.: ${invoice.partyRef}` : null,
+    `Date: ${formatDate(invoice.date)}`,
+    `Supplier: ${invoice.party.name}`,
+    "",
+    ...pdfData.items.map((i) => (i.qty !== "—" ? `• ${i.label} — ${i.qty} × ${i.rate} = ${i.amount}` : `• ${i.label} — ${i.amount}`)),
+    pdfData.taxLabel ? `${pdfData.taxLabel}: ${pdfData.taxAmount}` : null,
+    `*Total: ${pdfData.total}*`,
+    "",
+    `— ${active.name}`,
+  ]
+    .filter((line) => line !== null)
+    .join("\n");
 
   return (
     <>
@@ -71,9 +91,13 @@ export default async function PurchaseDetailPage({
         }
         subtitle={formatDate(invoice.date)}
         action={
-          <div className="no-print flex gap-3">
+          <div className="no-print flex flex-wrap gap-2">
             <PrintButton />
             <DownloadPdfButton data={pdfData} />
+            <WhatsAppButton phone={invoice.party.phone} text={shareText} />
+            <Link href={`/purchases/new?copy=${invoice.id}`} className={btnSecondary} title="Start a new invoice with the same supplier and items">
+              <Copy size={16} /> Copy as new
+            </Link>
             <Link href={`/purchases/${invoice.id}/edit`} className={btnSecondary}>
               <Pencil size={16} /> Edit
             </Link>
@@ -101,6 +125,11 @@ export default async function PurchaseDetailPage({
         >
           {invoice.party.name}
         </Link>
+        {invoice.partyRef && (
+          <p className="mt-2 text-sm text-ink-soft">
+            Supplier&apos;s Invoice No.: <span className="tabular font-semibold text-ink">{invoice.partyRef}</span>
+          </p>
+        )}
         {invoice.notes && (
           <p className="mt-3 text-sm text-ink-soft">Notes: {invoice.notes}</p>
         )}
@@ -166,6 +195,8 @@ export default async function PurchaseDetailPage({
         </table>
         </div>
       </div>
+
+      <p className="mt-3 text-sm font-medium text-ink">{amountInWords(invoice.totalAmount)}</p>
 
       <div className="no-print mt-6 flex justify-end">
         <form action={deletePurchase}>

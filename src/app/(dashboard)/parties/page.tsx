@@ -2,7 +2,8 @@ import Link from "next/link";
 import { Plus, Search, Upload } from "lucide-react";
 import clsx from "clsx";
 import { prisma } from "@/lib/prisma";
-import { closingBalance, balanceLabel } from "@/lib/ledger";
+import { balanceLabel } from "@/lib/ledger";
+import { getPartyBalances } from "@/lib/balances";
 import { formatMoney } from "@/lib/format";
 import { PageHeader } from "@/components/PageHeader";
 import { btnPrimary, btnSecondary, inputClass } from "@/lib/ui";
@@ -18,7 +19,8 @@ export default async function PartiesPage({
   const activeType: PartyType = type === "CUSTOMER" ? "CUSTOMER" : "SUPPLIER";
   const { active } = await requireActiveCompany();
 
-  const parties = await prisma.party.findMany({
+  const [parties, balances] = await Promise.all([
+    prisma.party.findMany({
     where: {
       companyId: active.id,
       type: activeType,
@@ -26,9 +28,10 @@ export default async function PartiesPage({
         ? { name: { contains: q, mode: "insensitive" as const } }
         : {}),
     },
-    include: { purchaseInvoices: true, saleInvoices: true, payments: true },
     orderBy: { name: "asc" },
-  });
+  }),
+    getPartyBalances(active.id),
+  ]);
 
   return (
     <>
@@ -100,7 +103,7 @@ export default async function PartiesPage({
               </tr>
             ) : (
               parties.map((party) => {
-                const { amount, side } = balanceLabel(closingBalance(party));
+                const { amount, side } = balanceLabel(balances.get(party.id) ?? 0);
                 return (
                   <tr key={party.id} className="transition hover:bg-paper-alt/50">
                     <td className="py-3 pl-6 pr-4">

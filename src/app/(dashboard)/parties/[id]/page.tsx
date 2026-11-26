@@ -2,7 +2,9 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Pencil, Plus, Wallet, Download } from "lucide-react";
 import { prisma } from "@/lib/prisma";
-import { buildPartyLedger, balanceLabel } from "@/lib/ledger";
+import { buildPartyLedger, balanceLabel, statementForPeriod } from "@/lib/ledger";
+import { WhatsAppButton } from "@/components/WhatsAppButton";
+import { StatementPeriodFilter } from "@/components/StatementPeriodFilter";
 import { formatMoney, formatDate } from "@/lib/format";
 import { PageHeader } from "@/components/PageHeader";
 import { PrintButton } from "@/components/PrintButton";
@@ -28,10 +30,13 @@ export default async function PartyLedgerPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ error?: string }>;
+  searchParams: Promise<{ error?: string; from?: string; to?: string }>;
 }) {
   const { id } = await params;
-  const { error } = await searchParams;
+  const { error, from: fromParam, to: toParam } = await searchParams;
+  const validDay = (v?: string) => (v && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : undefined);
+  const from = validDay(fromParam);
+  const to = validDay(toParam);
   const { active } = await requireActiveCompany();
 
   const party = await prisma.party.findUnique({
@@ -44,9 +49,17 @@ export default async function PartyLedgerPage({
   });
   if (!party || party.companyId !== active.id) notFound();
 
-  const rows = buildPartyLedger(party);
-  const closing = rows.length ? rows[rows.length - 1].balance : 0;
+  const allRows = buildPartyLedger(party);
+  const currentBalance = allRows.length ? allRows[allRows.length - 1].balance : 0;
+  const current = balanceLabel(currentBalance);
+
+  const { rows, broughtForward, closing } = statementForPeriod(allRows, from, to);
   const { amount, side } = balanceLabel(closing);
+  const bf = balanceLabel(broughtForward);
+  const hasPeriod = Boolean(from || to);
+  const periodLabel = hasPeriod
+    ? `${from ? formatDate(from) : "Start"} to ${to ? formatDate(to) : formatDate(new Date())}`
+    : null;
 
   const totalDebit = rows.reduce((s, r) => s + r.debit, 0);
   const totalCredit = rows.reduce((s, r) => s + r.credit, 0);
@@ -58,11 +71,22 @@ export default async function PartyLedgerPage({
     companyGstin: active.gstin ?? undefined,
     companyLogo: active.logo ?? undefined,
     docTitle: "Account Statement",
-    date: formatDate(new Date()),
+    date: periodLabel ?? formatDate(new Date()),
     partyLabel: party.type === "SUPPLIER" ? "Supplier" : "Customer",
     partyName: party.name,
     partyGstin: party.gstin ?? undefined,
-    items: rows.map((row) => {
+    items: [
+      ...(from
+        ? [
+            {
+              label: `${formatDate(from)} — Balance brought forward`,
+              qty: "",
+              rate: "",
+              amount: `${formatMoney(bf.amount)} ${bf.side}`,
+            },
+          ]
+        : []),
+      ...rows.map((row) => {
       const rowBalance = balanceLabel(row.balance);
       return {
         label: `${formatDate(row.date)} — ${TYPE_LABELS[row.type]}${row.reference ? ` (${row.reference})` : ""}`,
@@ -70,7 +94,8 @@ export default async function PartyLedgerPage({
         rate: row.credit ? formatMoney(row.credit) : "",
         amount: `${formatMoney(rowBalance.amount)} ${rowBalance.side}`,
       };
-    }),
+      }),
+    ],
     subtotal: "",
     hideSubtotal: true,
     total: `${formatMoney(amount)} ${side}`,
@@ -78,16 +103,34 @@ export default async function PartyLedgerPage({
     columnLabels: { desc: "Particulars", qty: "Debit", rate: "Credit", amount: "Balance" },
   };
 
+  const recent = rows.slice(-8);
+  const shareText = [
+    `*Account statement — ${party.name}*`,
+    periodLabel ? `Period: ${periodLabel}` : `As of ${formatDate(new Date())}`,
+    "",
+    ...(rows.length > recent.length ? [`(last ${recent.length} of ${rows.length} entries)`] : []),
+    ...recent.map((r) => {
+      const amt = r.debit ? `Dr ${formatMoney(r.debit)}` : `Cr ${formatMoney(r.credit)}`;
+      return `${formatDate(r.date)}  ${TYPE_LABELS[r.type]}${r.reference ? ` ${r.reference}` : ""}  ${amt}`;
+    }),
+    "",
+    `*Closing balance: ${formatMoney(amount)} ${side}* (${side === "Dr" ? "receivable" : "payable"})`,
+    "",
+    `— ${active.name}`,
+  ].join("\n");
+  const periodQuery = new URLSearchParams({ ...(from ? { from } : {}), ...(to ? { to } : {}) }).toString();
+
   return (
     <>
       <PageHeader
         title={party.name}
         subtitle={`${party.type === "SUPPLIER" ? "Supplier" : "Customer"} Account Statement`}
         action={
-          <div className="no-print flex flex-wrap gap-3">
+          <div className="no-print flex flex-wrap gap-2">
             <PrintButton />
             <DownloadPdfButton data={pdfData} />
-            <Link href={`/parties/${party.id}/export`} className={btnSecondary}>
+            <WhatsAppButton phone={party.phone} text={shareText} />
+            <Link href={`/parties/${party.id}/export${periodQuery ? `?${periodQuery}` : ""}`} className={btnSecondary}>
               <Download size={16} /> Export CSV
             </Link>
             <Link href={`/parties/${party.id}/edit`} className={btnSecondary}>
@@ -146,16 +189,19 @@ export default async function PartyLedgerPage({
           </p>
           <p
             className={`tabular mt-2 font-serif text-3xl font-bold ${
-              side === "Dr" ? "text-forest" : "text-maroon"
+              current.side === "Dr" ? "text-forest" : "text-maroon"
             }`}
           >
-            {formatMoney(amount)}
+            {formatMoney(current.amount)}
           </p>
           <p className="mt-1 text-sm text-ink-soft">
-            {side === "Dr" ? "Receivable (owed to you)" : "Payable (you owe)"}
+            {current.side === "Dr" ? "Receivable (owed to you)" : "Payable (you owe)"}
           </p>
         </div>
       </div>
+
+      <StatementPeriodFilter partyId={party.id} from={from} to={to} />
+      {periodLabel && <p className="print-only mb-2 text-sm font-semibold text-ink">Period: {periodLabel}</p>}
 
       <div className="ledger-sheet rounded-md">
         <div className="overflow-x-auto">
@@ -171,10 +217,22 @@ export default async function PartyLedgerPage({
             </tr>
           </thead>
           <tbody className="divide-y divide-rule">
+            {from && (
+              <tr className="bg-paper-alt/40">
+                <td className="whitespace-nowrap py-3 pl-6 pr-4 text-ink-soft">{formatDate(from)}</td>
+                <td className="px-4 py-3 font-medium text-ink">Balance brought forward</td>
+                <td className="px-4 py-3 text-ink-soft">—</td>
+                <td className="px-4 py-3" />
+                <td className="px-4 py-3" />
+                <td className={`tabular px-4 py-3 text-right font-semibold ${bf.side === "Dr" ? "text-forest" : "text-maroon"}`}>
+                  {formatMoney(bf.amount)} {bf.side}
+                </td>
+              </tr>
+            )}
             {rows.length === 0 ? (
               <tr>
                 <td colSpan={6} className="px-4 py-10 text-center text-ink-soft">
-                  No transactions recorded yet.
+                  {hasPeriod ? "No transactions in this period." : "No transactions recorded yet."}
                 </td>
               </tr>
             ) : (
@@ -207,11 +265,11 @@ export default async function PartyLedgerPage({
               })
             )}
           </tbody>
-          {rows.length > 0 && (
+          {(rows.length > 0 || from) && (
             <tfoot>
               <tr className="border-t-2 border-rule-strong bg-paper-alt/70 font-semibold">
                 <td colSpan={3} className="py-3 pl-6 pr-4 text-ink">
-                  Total
+                  {hasPeriod ? "Period total / closing" : "Total"}
                 </td>
                 <td className="tabular px-4 py-3 text-right">{formatMoney(totalDebit)}</td>
                 <td className="tabular px-4 py-3 text-right">{formatMoney(totalCredit)}</td>

@@ -31,6 +31,7 @@ export default async function EditCompanyPage({
             logo: company.logo,
             gstin: company.gstin,
             defaultTaxRate: Number(company.defaultTaxRate),
+            invoiceTerms: company.invoiceTerms,
           }}
         />
       </div>

@@ -57,7 +57,7 @@ export function buildPartyLedger(party: PartyWithHistory): LedgerRow[] {
       date: inv.date,
       type: isReturn ? "PURCHASE_RETURN" : "PURCHASE",
       description: `${isReturn ? "Purchase return" : "Purchase invoice"} ${inv.invoiceNo}`,
-      reference: inv.invoiceNo,
+      reference: inv.partyRef ? `${inv.invoiceNo} / ${inv.partyRef}` : inv.invoiceNo,
       // A normal purchase credits the supplier (increases payable); a
       // return reverses that, debiting the supplier same as a payment.
       debit: isReturn ? amount : 0,
@@ -73,7 +73,7 @@ export function buildPartyLedger(party: PartyWithHistory): LedgerRow[] {
       date: inv.date,
       type: isReturn ? "SALE_RETURN" : "SALE",
       description: `${isReturn ? "Sale return" : "Sale invoice"} ${inv.invoiceNo}`,
-      reference: inv.invoiceNo,
+      reference: inv.partyRef ? `${inv.invoiceNo} / ${inv.partyRef}` : inv.invoiceNo,
       // A normal sale debits the customer (increases receivable); a
       // return reverses that, crediting the customer same as a payment.
       debit: isReturn ? 0 : amount,
@@ -220,4 +220,22 @@ export function summarizeAging(items: AgingItem[]): Record<AgingBucket, number> 
     summary[item.bucket] += item.remainingAmount;
   }
   return summary;
+}
+
+export type StatementPeriod = {
+  /** Balance carried in from before `from` (0 when no start date). */
+  broughtForward: number;
+  rows: LedgerRow[];
+  closing: number;
+};
+
+const isoDay = (d: Date) => d.toISOString().slice(0, 10);
+
+/** Restricts a ledger to a date range (YYYY-MM-DD, inclusive). */
+export function statementForPeriod(rows: LedgerRow[], from?: string, to?: string): StatementPeriod {
+  const before = from ? rows.filter((r) => isoDay(r.date) < from) : [];
+  const broughtForward = before.length ? before[before.length - 1].balance : 0;
+  const inRange = rows.filter((r) => (!from || isoDay(r.date) >= from) && (!to || isoDay(r.date) <= to));
+  const closing = inRange.length ? inRange[inRange.length - 1].balance : broughtForward;
+  return { broughtForward, rows: inRange, closing };
 }

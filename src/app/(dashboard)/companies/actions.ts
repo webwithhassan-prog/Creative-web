@@ -19,6 +19,7 @@ const companySchema = z.object({
   email: z.string().optional(),
   gstin: z.string().optional(),
   defaultTaxRate: z.coerce.number().min(0).max(100).default(18),
+  invoiceTerms: z.string().trim().max(1000).optional(),
 });
 
 function readCompany(formData: FormData) {
@@ -29,6 +30,7 @@ function readCompany(formData: FormData) {
     email: formData.get("email") || undefined,
     gstin: formData.get("gstin") || undefined,
     defaultTaxRate: formData.get("defaultTaxRate") || 18,
+    invoiceTerms: formData.get("invoiceTerms") || undefined,
   });
 }
 

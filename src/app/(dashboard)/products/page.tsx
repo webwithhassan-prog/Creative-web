@@ -68,7 +68,11 @@ export default async function ProductsPage({
                 const low = Number(p.currentStock) <= Number(p.reorderLevel);
                 return (
                   <tr key={p.id} className="transition hover:bg-paper-alt/50">
-                    <td className="py-3 pl-6 pr-4 font-medium text-ink">{p.name}</td>
+                    <td className="py-3 pl-6 pr-4">
+                      <Link href={`/products/${p.id}`} className="font-medium text-forest-dark hover:underline">
+                        {p.name}
+                      </Link>
+                    </td>
                     <td className="px-4 py-3 text-ink-soft">{p.sku || "—"}</td>
                     <td
                       className={clsx(

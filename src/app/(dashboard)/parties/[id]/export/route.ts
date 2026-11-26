@@ -1,20 +1,22 @@
 import { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { buildPartyLedger, balanceLabel } from "@/lib/ledger";
+import { buildPartyLedger, balanceLabel, statementForPeriod } from "@/lib/ledger";
 import { formatDate } from "@/lib/format";
 import { toCsv, csvResponse } from "@/lib/csv";
 import { requireActiveCompany } from "@/lib/company";
 
 const TYPE_LABELS: Record<string, string> = {
   PURCHASE: "Purchase",
+  PURCHASE_RETURN: "Purchase Return",
   SALE: "Sale",
+  SALE_RETURN: "Sale Return",
   PAYMENT_IN: "Payment Received",
   PAYMENT_OUT: "Payment Made",
   OPENING: "Opening Balance",
 };
 
 export async function GET(
-  _request: NextRequest,
+  request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id } = await params;
@@ -28,10 +30,16 @@ export async function GET(
     return new Response("Not found", { status: 404 });
   }
 
-  const rows = buildPartyLedger(party);
+  const validDay = (v: string | null) => (v && /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(v) ? v : undefined);
+  const from = validDay(request.nextUrl.searchParams.get("from"));
+  const to = validDay(request.nextUrl.searchParams.get("to"));
+  const { rows, broughtForward } = statementForPeriod(buildPartyLedger(party), from, to);
+  const bf = balanceLabel(broughtForward);
   const csv = toCsv(
     ["Date", "Particulars", "Reference", "Debit", "Credit", "Balance"],
-    rows.map((r) => {
+    [
+      ...(from ? [[formatDate(from), "Balance brought forward", "", "", "", `${bf.amount.toFixed(2)} ${bf.side}`]] : []),
+      ...rows.map((r) => {
       const { amount, side } = balanceLabel(r.balance);
       return [
         formatDate(r.date),
@@ -41,7 +49,8 @@ export async function GET(
         r.credit ? r.credit.toFixed(2) : "",
         `${amount.toFixed(2)} ${side}`,
       ];
-    })
+      }),
+    ]
   );
 
   const safeName = party.name.replace(/[^a-z0-9]+/gi, "-").toLowerCase();

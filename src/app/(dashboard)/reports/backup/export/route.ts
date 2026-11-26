@@ -4,7 +4,7 @@ import { requireActiveCompany } from "@/lib/company";
 export async function GET() {
   const { active } = await requireActiveCompany();
 
-  const [company, parties, products, purchaseInvoices, saleInvoices, payments, auditLogs] = await Promise.all([
+  const [company, parties, products, purchaseInvoices, saleInvoices, payments, auditLogs, stockAdjustments] = await Promise.all([
     prisma.company.findUnique({ where: { id: active.id } }),
     prisma.party.findMany({ where: { companyId: active.id }, orderBy: { name: "asc" } }),
     prisma.product.findMany({ where: { companyId: active.id }, orderBy: { name: "asc" } }),
@@ -20,6 +20,7 @@ export async function GET() {
     }),
     prisma.payment.findMany({ where: { companyId: active.id }, orderBy: { date: "asc" } }),
     prisma.auditLog.findMany({ where: { companyId: active.id }, orderBy: { createdAt: "asc" } }),
+    prisma.stockAdjustment.findMany({ where: { companyId: active.id }, orderBy: { date: "asc" } }),
   ]);
 
   const backup = {
@@ -31,6 +32,7 @@ export async function GET() {
     saleInvoices,
     payments,
     auditLogs,
+    stockAdjustments,
   };
 
   const json = JSON.stringify(backup, null, 2);

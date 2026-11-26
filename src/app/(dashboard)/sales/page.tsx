@@ -25,6 +25,7 @@ export default async function SalesPage({
       ? {
           OR: [
             { invoiceNo: { contains: q, mode: "insensitive" as const } },
+            { partyRef: { contains: q, mode: "insensitive" as const } },
             { party: { name: { contains: q, mode: "insensitive" as const } } },
           ],
         }
@@ -56,7 +57,7 @@ export default async function SalesPage({
       />
 
       <div className="mb-5">
-        <SearchBox defaultValue={q} placeholder="Search invoice # or customer…" />
+        <SearchBox defaultValue={q} placeholder="Search invoice #, customer ref or customer…" />
       </div>
 
       <div className="ledger-sheet rounded-md">
@@ -88,6 +89,9 @@ export default async function SalesPage({
                     >
                       {inv.invoiceNo}
                     </Link>
+                    {inv.partyRef && (
+                      <span className="tabular ml-2 text-xs text-ink-soft">({inv.partyRef})</span>
+                    )}
                     {inv.kind === "RETURN" && (
                       <span className="ml-2 rounded-sm border border-maroon/30 bg-maroon/5 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-maroon">
                         Return

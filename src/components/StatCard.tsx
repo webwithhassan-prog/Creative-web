@@ -15,16 +15,16 @@ export function StatCard({
   tone?: "neutral" | "good" | "bad";
 }) {
   return (
-    <div className="ledger-sheet rounded-md p-5 pl-6">
+    <div className="ledger-sheet min-w-0 rounded-md p-4 sm:p-5 sm:pl-6">
       <div className="flex items-start justify-between">
         <p className="text-xs font-semibold uppercase tracking-wide text-ink-soft">
           {label}
         </p>
-        <Icon size={18} className="text-gold" strokeWidth={1.75} />
+        <Icon size={18} className="shrink-0 text-gold" strokeWidth={1.75} aria-hidden="true" />
       </div>
       <p
         className={clsx(
-          "tabular mt-2 font-serif text-2xl font-bold",
+          "tabular mt-2 break-words font-serif text-xl font-bold sm:text-2xl",
           tone === "good" && "text-forest",
           tone === "bad" && "text-maroon",
           tone === "neutral" && "text-ink"

@@ -90,6 +90,12 @@ body {
     box-shadow: none !important;
     border-color: #999 !important;
   }
+  .print-white {
+    background: #fff !important;
+  }
+  .invoice-sheet {
+    font-size: 11.5px;
+  }
   table {
     border-collapse: collapse;
   }

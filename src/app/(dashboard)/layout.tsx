@@ -3,6 +3,7 @@ import { getSession } from "@/lib/auth";
 import { listCompanies, getActiveCompanyId } from "@/lib/company";
 import { Sidebar } from "@/components/Sidebar";
 import { MobileSidebarShell } from "@/components/MobileSidebarShell";
+import { CommandPalette } from "@/components/CommandPalette";
 
 export default async function DashboardLayout({
   children,
@@ -21,11 +22,12 @@ export default async function DashboardLayout({
       <MobileSidebarShell>
         <Sidebar session={session} companies={companies} activeCompany={activeCompany} />
       </MobileSidebarShell>
-      <div className="min-w-0 flex-1 overflow-x-hidden bg-paper-alt">
+      <div className="print-white min-w-0 flex-1 overflow-x-hidden bg-paper-alt">
         <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 md:px-10 md:py-8">
           {children}
         </div>
       </div>
+      <CommandPalette />
     </div>
   );
 }

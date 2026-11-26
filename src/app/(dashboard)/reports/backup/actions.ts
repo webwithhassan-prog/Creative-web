@@ -13,6 +13,7 @@ type BackupParty = {
   email: string | null;
   address: string | null;
   gstin: string | null;
+  invoicePrefix?: string | null;
   openingBalance: string | number;
   openingBalanceSide: "DEBIT" | "CREDIT";
   openingBalanceDate: string;
@@ -42,6 +43,7 @@ type BackupItem = {
 
 type BackupInvoice = {
   invoiceNo: string;
+  partyRef?: string | null;
   date: string;
   partyId: string;
   kind: "NORMAL" | "RETURN";
@@ -79,6 +81,14 @@ type Backup = {
   purchaseInvoices: BackupInvoice[];
   saleInvoices: BackupInvoice[];
   payments: BackupPayment[];
+  stockAdjustments?: BackupStockAdjustment[];
+};
+
+type BackupStockAdjustment = {
+  productId: string;
+  date: string;
+  change: string | number;
+  reason: string;
 };
 
 function isBackup(data: unknown): data is Backup {
@@ -140,6 +150,7 @@ export async function restoreBackup(
           email: p.email ?? undefined,
           address: p.address ?? undefined,
           gstin: p.gstin ?? undefined,
+          invoicePrefix: p.invoicePrefix ?? undefined,
           openingBalance: p.openingBalance,
           openingBalanceSide: p.openingBalanceSide,
           openingBalanceDate: new Date(p.openingBalanceDate),
@@ -182,6 +193,7 @@ export async function restoreBackup(
     createFn: (args: {
       companyId: string;
       invoiceNo: string;
+      partyRef: string | undefined;
       date: Date;
       partyId: string;
       kind: "NORMAL" | "RETURN";
@@ -203,6 +215,7 @@ export async function restoreBackup(
         await createFn({
           companyId: company.id,
           invoiceNo: inv.invoiceNo,
+          partyRef: inv.partyRef ?? undefined,
           date: new Date(inv.date),
           partyId,
           kind: inv.kind,
@@ -228,6 +241,7 @@ export async function restoreBackup(
       data: {
         companyId: args.companyId,
         invoiceNo: args.invoiceNo,
+        partyRef: args.partyRef,
         date: args.date,
         partyId: args.partyId,
         kind: args.kind,
@@ -252,6 +266,7 @@ export async function restoreBackup(
       data: {
         companyId: args.companyId,
         invoiceNo: args.invoiceNo,
+        partyRef: args.partyRef,
         date: args.date,
         partyId: args.partyId,
         kind: args.kind,
@@ -293,6 +308,20 @@ export async function restoreBackup(
       created++;
     } catch (e) {
       errors.push(`Skipped a payment: ${(e as Error).message}`);
+    }
+  }
+
+  for (const a of data.stockAdjustments ?? []) {
+    const productId = productIdMap.get(a.productId);
+    if (!productId) continue;
+    try {
+      // History only — the product's restored currentStock already includes it.
+      await prisma.stockAdjustment.create({
+        data: { companyId: company.id, productId, date: new Date(a.date), change: a.change, reason: a.reason },
+      });
+      created++;
+    } catch (e) {
+      errors.push(`Skipped a stock adjustment: ${(e as Error).message}`);
     }
   }
 

@@ -38,3 +38,21 @@ export function formatDateTime(date: Date | string): string {
     minute: "2-digit",
   }).format(d);
 }
+
+/** Lakh/crore digit grouping used on invoices: Rs 6,24,375.00 */
+export function formatMoneyPk(value: Numeric): string {
+  const num = Number(value);
+  const formatted = new Intl.NumberFormat("en-IN", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(Math.abs(num));
+  return `${num < 0 ? "-" : ""}${CURRENCY_SYMBOL} ${formatted}`;
+}
+
+/** 22-11-2026 */
+export function formatDateDashed(date: Date | string): string {
+  const d = typeof date === "string" ? new Date(date) : date;
+  const dd = String(d.getUTCDate()).padStart(2, "0");
+  const mm = String(d.getUTCMonth() + 1).padStart(2, "0");
+  return `${dd}-${mm}-${d.getUTCFullYear()}`;
+}

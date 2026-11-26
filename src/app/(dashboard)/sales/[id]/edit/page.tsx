@@ -58,6 +58,7 @@ export default async function EditSalePage({
         submitLabel="Save Changes"
         defaults={{
           invoiceNo: invoice.invoiceNo,
+          partyRef: invoice.partyRef,
           date: invoice.date.toISOString().slice(0, 10),
           partyId: invoice.partyId,
           kind: invoice.kind,

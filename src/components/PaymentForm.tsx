@@ -1,6 +1,7 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useRef, useState } from "react";
+import { PartyBalanceHint } from "@/components/PartyBalanceHint";
 import Link from "next/link";
 import { inputClass, labelClass, btnPrimary, btnSecondary } from "@/lib/ui";
 import type { FormState } from "@/app/(dashboard)/payments/actions";
@@ -19,12 +20,17 @@ type Defaults = {
 export function PaymentForm({
   parties,
   defaultPartyId,
+  balances,
+  linkedInvoice,
   defaults,
   submitLabel,
   action,
 }: {
   parties: Party[];
   defaultPartyId?: string;
+  balances?: Record<string, number>;
+  /** Sale invoice this payment is being received against. */
+  linkedInvoice?: { id: string; invoiceNo: string; isReturn: boolean; balanceDue: number };
   defaults?: Defaults;
   submitLabel?: string;
   action: (state: FormState, formData: FormData) => Promise<FormState>;
@@ -33,11 +39,25 @@ export function PaymentForm({
   const initialPartyId = defaults?.partyId ?? defaultPartyId;
   const defaultParty = parties.find((p) => p.id === initialPartyId);
   const [direction, setDirection] = useState<"IN" | "OUT">(
-    defaults?.direction ?? (defaultParty?.type === "CUSTOMER" ? "IN" : "OUT")
+    defaults?.direction ??
+      (linkedInvoice ? (linkedInvoice.isReturn ? "OUT" : "IN") : defaultParty?.type === "CUSTOMER" ? "IN" : "OUT")
   );
+  const [partyId, setPartyId] = useState(initialPartyId ?? "");
+  const amountRef = useRef<HTMLInputElement>(null);
+  const balance = balances && partyId ? balances[partyId] : undefined;
 
   return (
     <form action={formAction} className="space-y-5">
+      {linkedInvoice && (
+        <>
+          <input type="hidden" name="saleInvoiceId" value={linkedInvoice.id} />
+          <p className="rounded-sm border border-forest/30 bg-forest/5 px-3 py-2 text-sm text-forest-dark">
+            {linkedInvoice.isReturn ? "Refund against sale return" : "Receiving against invoice"}{" "}
+            <span className="font-semibold">{linkedInvoice.invoiceNo}</span> — it will show as{" "}
+            {linkedInvoice.isReturn ? "paid" : "received"} on that document.
+          </p>
+        </>
+      )}
       <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
         <div className="sm:col-span-2">
           <label className={labelClass} htmlFor="partyId">
@@ -49,6 +69,7 @@ export function PaymentForm({
             required
             defaultValue={initialPartyId ?? ""}
             onChange={(e) => {
+              setPartyId(e.target.value);
               const party = parties.find((p) => p.id === e.target.value);
               if (party) setDirection(party.type === "CUSTOMER" ? "IN" : "OUT");
             }}
@@ -76,6 +97,27 @@ export function PaymentForm({
                 ))}
             </optgroup>
           </select>
+          {balance !== undefined && (
+            <PartyBalanceHint
+              balance={balance}
+              action={
+                !defaults && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!amountRef.current) return;
+                      amountRef.current.value = Math.abs(balance).toFixed(2);
+                      setDirection(balance < 0 ? "OUT" : "IN");
+                      amountRef.current.focus();
+                    }}
+                    className="font-semibold text-forest underline-offset-2 hover:underline"
+                  >
+                    {balance < 0 ? "Pay full balance" : "Receive full balance"}
+                  </button>
+                )
+              }
+            />
+          )}
         </div>
 
         <div className="sm:col-span-2">
@@ -127,11 +169,13 @@ export function PaymentForm({
           <input
             id="amount"
             name="amount"
+            ref={amountRef}
+            inputMode="decimal"
             type="number"
             step="0.01"
             min="0.01"
             required
-            defaultValue={defaults?.amount}
+            defaultValue={defaults?.amount ?? (linkedInvoice ? linkedInvoice.balanceDue.toFixed(2) : undefined)}
             className={`${inputClass} tabular`}
           />
         </div>
@@ -161,7 +205,10 @@ export function PaymentForm({
           <input
             id="reference"
             name="reference"
-            defaultValue={defaults?.reference ?? ""}
+            defaultValue={
+              defaults?.reference ??
+              (linkedInvoice ? `${linkedInvoice.isReturn ? "Sale return" : "Invoice"} ${linkedInvoice.invoiceNo}` : "")
+            }
             placeholder="e.g. Style Payment, T&C SNB, cheque #"
             className={inputClass}
           />

@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { usePathname } from "next/navigation";
 import { Menu, X } from "lucide-react";
+import { MobileQuickBar } from "@/components/QuickBar";
 
 export function MobileSidebarShell({ children }: { children: React.ReactNode }) {
   const [open, setOpen] = useState(false);
@@ -21,14 +22,15 @@ export function MobileSidebarShell({ children }: { children: React.ReactNode }) 
           type="button"
           onClick={() => setOpen(true)}
           aria-label="Open menu"
-          className="flex h-9 w-9 items-center justify-center rounded-sm hover:bg-paper/10"
+          className="flex h-10 w-10 items-center justify-center rounded-sm hover:bg-paper/10"
         >
           <Menu size={22} />
         </button>
         <div className="brand-monogram flex h-8 w-8 shrink-0 items-center justify-center rounded-full">
           <span className="font-serif text-xs font-bold text-forest-dark">CA</span>
         </div>
-        <span className="font-serif text-sm font-bold">Creative Accounts</span>
+        <span className="truncate font-serif text-sm font-bold">Creative Accounts</span>
+        <MobileQuickBar />
       </header>
 
       {open && (

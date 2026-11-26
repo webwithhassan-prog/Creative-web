@@ -50,6 +50,7 @@ model Company {
   logo      String?  @db.Text
   gstin     String?
   defaultTaxRate Decimal @default(18) @db.Decimal(5, 2)
+  invoiceTerms   String?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -158,6 +159,7 @@ model SaleInvoice {
   partyId     String
   party       Party      @relation(fields: [partyId], references: [id])
   items       SaleItem[]
+  payments    Payment[]
   kind        InvoiceKind @default(NORMAL)
   subtotal    Decimal    @db.Decimal(14, 2)
   taxRate     Decimal?   @db.Decimal(5, 2)
@@ -197,10 +199,13 @@ model Payment {
   method    String           @default("Cash")
   reference String?
   notes     String?
+  saleInvoiceId String?
+  saleInvoice   SaleInvoice? @relation(fields: [saleInvoiceId], references: [id], onDelete: SetNull)
   createdAt DateTime         @default(now())
 
   @@index([companyId, date])
   @@index([partyId])
+  @@index([saleInvoiceId])
 }
 
 model AuditLog {

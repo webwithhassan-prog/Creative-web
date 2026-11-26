@@ -2,6 +2,8 @@ import Link from "next/link";
 import { LogOut, Settings, UserCog } from "lucide-react";
 import { Nav } from "./Nav";
 import { CompanySwitcher } from "./CompanySwitcher";
+import { SidebarQuickBar } from "./QuickBar";
+import { InstallAppButton } from "./InstallAppButton";
 import { logoutAction } from "@/app/(dashboard)/logout-action";
 import type { SessionPayload } from "@/lib/auth";
 import type { Company } from "@prisma/client";
@@ -56,7 +58,11 @@ export function Sidebar({
         </Link>
       </div>
 
+      <SidebarQuickBar />
+
       <Nav />
+
+      <InstallAppButton />
 
       <div className="border-t border-paper/10 px-4 py-4">
         <p className="truncate text-xs font-medium text-paper/80">{session.name}</p>

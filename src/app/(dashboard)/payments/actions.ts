@@ -42,6 +42,15 @@ export async function createPayment(
     return { error: "Selected account could not be found" };
   }
 
+  const saleInvoiceId = String(formData.get("saleInvoiceId") || "") || null;
+  if (saleInvoiceId) {
+    const invoice = await prisma.saleInvoice.findUnique({ where: { id: saleInvoiceId } });
+    const expected = invoice?.kind === "RETURN" ? "OUT" : "IN";
+    if (!invoice || invoice.companyId !== active.id || invoice.partyId !== partyId || direction !== expected) {
+      return { error: "This payment can't be linked to that invoice — check the account and direction" };
+    }
+  }
+
   await prisma.payment.create({
     data: {
       companyId: active.id,
@@ -52,6 +61,7 @@ export async function createPayment(
       method,
       reference,
       notes,
+      saleInvoiceId,
     },
   });
 
@@ -64,6 +74,10 @@ export async function createPayment(
 
   revalidatePath("/payments");
   revalidatePath(`/parties/${partyId}`);
+  if (saleInvoiceId) {
+    revalidatePath(`/sales/${saleInvoiceId}`);
+    redirect(`/sales/${saleInvoiceId}`);
+  }
   redirect("/payments");
 }
 

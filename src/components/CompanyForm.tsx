@@ -13,6 +13,7 @@ type Defaults = {
   logo?: string | null;
   gstin?: string | null;
   defaultTaxRate?: number;
+  invoiceTerms?: string | null;
 };
 
 export function CompanyForm({
@@ -114,6 +115,21 @@ export function CompanyForm({
           <p className="mt-1 text-xs text-ink-soft">
             Pre-fills the tax rate on new invoices. Tax stays optional per invoice.
           </p>
+        </div>
+
+        <div className="sm:col-span-2">
+          <label className={labelClass} htmlFor="invoiceTerms">
+            Invoice Terms &amp; Conditions
+          </label>
+          <textarea
+            id="invoiceTerms"
+            name="invoiceTerms"
+            rows={3}
+            defaultValue={defaults?.invoiceTerms ?? ""}
+            placeholder="Thank you for doing business with us."
+            className={inputClass}
+          />
+          <p className="mt-1 text-xs text-ink-soft">Printed at the bottom of every sale invoice.</p>
         </div>
 
         <div className="sm:col-span-2">

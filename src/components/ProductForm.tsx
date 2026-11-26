@@ -67,19 +67,28 @@ export function ProductForm({
           />
         </div>
 
-        <div>
-          <label className={labelClass} htmlFor="currentStock">
-            Current Stock
-          </label>
-          <input
-            id="currentStock"
-            name="currentStock"
-            type="number"
-            step="0.001"
-            defaultValue={defaults?.currentStock ?? 0}
-            className={`${inputClass} tabular`}
-          />
-        </div>
+        {defaults ? (
+          <div>
+            <p className={labelClass}>Current Stock</p>
+            <p className="tabular py-2 text-sm text-ink">
+              {defaults.currentStock ?? 0} {defaults.unit} — change it with <span className="font-semibold">Adjust stock</span> on the product page so the change is recorded.
+            </p>
+          </div>
+        ) : (
+          <div>
+            <label className={labelClass} htmlFor="currentStock">
+              Current Stock
+            </label>
+            <input
+              id="currentStock"
+              name="currentStock"
+              type="number"
+              step="0.001"
+              defaultValue={0}
+              className={`${inputClass} tabular`}
+            />
+          </div>
+        )}
 
         <div>
           <label className={labelClass} htmlFor="reorderLevel">

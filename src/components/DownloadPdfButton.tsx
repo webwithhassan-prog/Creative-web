@@ -20,6 +20,8 @@ export type PdfInvoiceData = {
   partyLabel: string;
   partyName: string;
   partyGstin?: string;
+  partyRef?: string;
+  partyRefLabel?: string;
   items: PdfInvoiceItem[];
   subtotal: string;
   hideSubtotal?: boolean;
@@ -28,6 +30,7 @@ export type PdfInvoiceData = {
   total: string;
   totalLabel?: string;
   notes?: string;
+  amountInWords?: string;
   columnLabels?: { desc: string; qty: string; rate: string; amount: string };
 };
 
@@ -94,6 +97,13 @@ async function generate(data: PdfInvoiceData) {
     doc.setFontSize(9);
     setPdfColor(doc, "text", PDF_COLOR.inkSoft);
     doc.text(`GSTIN: ${data.partyGstin}`, marginX, y);
+    y += 15;
+  }
+  if (data.partyRef) {
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(9);
+    setPdfColor(doc, "text", PDF_COLOR.inkSoft);
+    doc.text(`${data.partyRefLabel ?? "Their Ref No."}: ${data.partyRef}`, marginX, y);
     y += 15;
   }
 
@@ -184,6 +194,15 @@ async function generate(data: PdfInvoiceData) {
   doc.text(data.totalLabel ?? "Total", colX.rate, y + 2, { align: "right" });
   doc.text(data.total, colX.amount - 6, y + 2, { align: "right" });
   y += 30;
+
+  if (data.amountInWords) {
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(9);
+    setPdfColor(doc, "text", PDF_COLOR.ink);
+    const lines = doc.splitTextToSize(data.amountInWords, pageWidth - marginX * 2);
+    doc.text(lines, marginX, y);
+    y += lines.length * 12 + 4;
+  }
 
   if (data.notes) {
     y += 10;

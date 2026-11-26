@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { IBM_Plex_Mono, Inter } from "next/font/google";
 import "./globals.css";
 
@@ -16,6 +16,16 @@ const body = Inter({
 export const metadata: Metadata = {
   title: "Creative Accounts — Ledger",
   description: "Multi-company supplier & customer ledgers, purchases, sales and stock management.",
+  applicationName: "Creative Accounts",
+  appleWebApp: { capable: true, title: "Accounts", statusBarStyle: "default" },
+  icons: { icon: "/icon-192.png", apple: "/apple-touch-icon.png" },
+  formatDetection: { telephone: false },
+};
+
+export const viewport: Viewport = {
+  themeColor: "#064e3b",
+  width: "device-width",
+  initialScale: 1,
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
