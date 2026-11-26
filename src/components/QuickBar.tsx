@@ -84,9 +84,8 @@ export function SidebarQuickBar() {
       >
         <Search size={15} className="shrink-0" />
         <span className="flex-1 truncate">Search</span>
-        <kbd className="hidden rounded-sm border border-paper/20 px-1 text-[10px] font-semibold md:inline">Ctrl K</kbd>
       </button>
-      <div className="w-20 shrink-0">
+      <div className="w-[5.5rem] shrink-0">
         <NewMenu />
       </div>
     </div>

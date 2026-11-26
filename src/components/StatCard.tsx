@@ -24,7 +24,7 @@ export function StatCard({
       </div>
       <p
         className={clsx(
-          "tabular mt-2 break-words font-serif text-xl font-bold sm:text-2xl",
+          "tabular mt-2 font-serif text-base font-bold [overflow-wrap:anywhere] min-[400px]:text-lg sm:text-xl 2xl:text-2xl",
           tone === "good" && "text-forest",
           tone === "bad" && "text-maroon",
           tone === "neutral" && "text-ink"

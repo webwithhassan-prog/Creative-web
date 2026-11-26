@@ -3,7 +3,7 @@ import { formatDateTime } from "@/lib/format";
 
 export function InvoiceLetterhead({ company }: { company: Company }) {
   return (
-    <div className="mb-6 border-b-2 border-forest/70 pb-5">
+    <div className="mb-6 hidden border-b-2 border-forest/70 pb-5 sm:block print:block">
       <div className="flex items-start justify-between gap-4">
         <div className="flex items-center gap-4">
           {company.logo ? (

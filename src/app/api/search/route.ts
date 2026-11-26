@@ -76,7 +76,10 @@ export async function GET(request: NextRequest) {
     })),
     ...sales.map((i) => ({
       kind: "Sale" as const,
-      label: `${i.invoiceNo}${i.partyRef ? ` (${i.partyRef})` : ""}${i.kind === "RETURN" ? " · Return" : ""}`,
+      label:
+        i.kind === "RETURN"
+          ? `Return ${i.invoiceNo}${i.partyRef ? ` · against invoice ${i.partyRef}` : ""}`
+          : `Invoice ${i.invoiceNo}${i.partyRef ? ` (${i.partyRef})` : ""}`,
       detail: `${i.party.name} · ${formatDate(i.date)} · ${formatMoney(i.totalAmount)}`,
       href: `/sales/${i.id}`,
     })),

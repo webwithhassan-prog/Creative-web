@@ -127,7 +127,7 @@ export default async function PartyLedgerPage({
         subtitle={`${party.type === "SUPPLIER" ? "Supplier" : "Customer"} Account Statement`}
         action={
           <div className="no-print flex flex-wrap gap-2">
-            <PrintButton />
+            <PrintButton label="Print Statement" />
             <DownloadPdfButton data={pdfData} />
             <WhatsAppButton phone={party.phone} text={shareText} />
             <Link href={`/parties/${party.id}/export${periodQuery ? `?${periodQuery}` : ""}`} className={btnSecondary}>
@@ -163,7 +163,7 @@ export default async function PartyLedgerPage({
       <InvoiceLetterhead company={active} />
 
       <div className="mb-6 grid grid-cols-1 gap-6 md:grid-cols-3">
-        <div className="ledger-sheet rounded-md p-6 pl-6 md:col-span-2">
+        <div className="ledger-sheet order-2 rounded-md p-4 sm:p-6 sm:pl-6 md:order-1 md:col-span-2">
           <h2 className="mb-3 font-serif text-sm font-semibold uppercase tracking-wide text-ink-soft">
             Account Details
           </h2>
@@ -183,7 +183,7 @@ export default async function PartyLedgerPage({
           </dl>
         </div>
 
-        <div className="ledger-sheet flex flex-col justify-center rounded-md p-6 pl-6">
+        <div className="ledger-sheet order-1 flex flex-col justify-center rounded-md p-4 sm:p-6 sm:pl-6 md:order-2">
           <p className="text-xs font-semibold uppercase tracking-wide text-ink-soft">
             Current Balance
           </p>

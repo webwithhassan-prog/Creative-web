@@ -6,6 +6,7 @@ import { closingBalance, balanceLabel, computePartyAging } from "@/lib/ledger";
 import { formatMoney, formatDate } from "@/lib/format";
 import { PageHeader } from "@/components/PageHeader";
 import { StatCard } from "@/components/StatCard";
+import { QuickActions } from "@/components/QuickActions";
 import { MonthlyTrendChart, type MonthlyTotal } from "@/components/MonthlyTrendChart";
 import { requireActiveCompany } from "@/lib/company";
 
@@ -191,7 +192,10 @@ export default async function DashboardPage({
         subtitle="Overview of your ledgers, stock and recent activity"
       />
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
+      <QuickActions />
+
+      <div className="grid grid-cols-1 gap-3 min-[360px]:grid-cols-2 sm:gap-4 lg:grid-cols-3 2xl:grid-cols-5">
+        <Link href="/parties?type=CUSTOMER" className="block min-w-0">
         <StatCard
           label="Total Receivable"
           value={formatMoney(totalReceivable)}
@@ -199,6 +203,8 @@ export default async function DashboardPage({
           icon={HandCoins}
           tone="good"
         />
+        </Link>
+        <Link href="/parties?type=SUPPLIER" className="block min-w-0">
         <StatCard
           label="Total Payable"
           value={formatMoney(totalPayable)}
@@ -206,7 +212,8 @@ export default async function DashboardPage({
           icon={Landmark}
           tone="bad"
         />
-        <Link href="/reports/aging" className="block">
+        </Link>
+        <Link href="/reports/aging" className="block min-w-0 min-[360px]:col-span-2 sm:col-span-1">
           <StatCard
             label="Overdue 90+ Days"
             value={formatMoney(overdueReceivable + overduePayable)}
@@ -230,7 +237,7 @@ export default async function DashboardPage({
         />
       </div>
 
-      <div className="ledger-sheet mt-8 rounded-md p-6 pl-6">
+      <div className="ledger-sheet mt-6 rounded-md p-4 sm:mt-8 sm:p-6 sm:pl-6">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <h2 className="font-serif text-lg font-semibold text-forest-dark">
             Sales &amp; Purchases

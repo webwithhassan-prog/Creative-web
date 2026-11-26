@@ -58,7 +58,7 @@ export function InvoiceSheet({ doc }: { doc: InvoiceDoc }) {
                     No: <span className="font-bold">{doc.invoiceNo}</span>
                   </p>
                   <p>
-                    Date: <span className={doc.isReturn ? "font-bold" : ""}>{doc.date}</span>
+                    Date: <span className={`whitespace-nowrap ${doc.isReturn ? "font-bold" : ""}`}>{doc.date}</span>
                   </p>
                   {doc.extraDetails.map((d) => (
                     <p key={d.label}>
@@ -73,7 +73,7 @@ export function InvoiceSheet({ doc }: { doc: InvoiceDoc }) {
                     </p>
                     {doc.original.date && (
                       <p>
-                        Invoice date: <span className="font-bold">{doc.original.date}</span>
+                        Invoice date: <span className="whitespace-nowrap font-bold">{doc.original.date}</span>
                       </p>
                     )}
                   </div>

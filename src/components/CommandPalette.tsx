@@ -161,6 +161,7 @@ export function CommandPalette() {
           <Search size={18} className="shrink-0 text-ink-soft" aria-hidden="true" />
           <input
             ref={inputRef}
+            autoFocus
             value={query}
             onChange={(e) => {
               setQuery(e.target.value);
@@ -195,6 +196,9 @@ export function CommandPalette() {
         </div>
 
         <ul id="palette-results" ref={listRef} role="listbox" className="overflow-y-auto py-2">
+          {query.trim().length >= 2 && loading && results.length === 0 && (
+            <li className="px-4 py-3 text-sm text-ink-soft">Searching…</li>
+          )}
           {query.trim().length >= 2 && !loading && results.length === 0 && (
             <li className="px-4 py-3 text-sm text-ink-soft">No accounts, invoices or products match “{query.trim()}”.</li>
           )}

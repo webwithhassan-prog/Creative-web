@@ -3,14 +3,14 @@
 import { Printer } from "lucide-react";
 import { btnSecondary } from "@/lib/ui";
 
-export function PrintButton() {
+export function PrintButton({ label = "Print" }: { label?: string }) {
   return (
     <button
       type="button"
       onClick={() => window.print()}
       className={btnSecondary}
     >
-      <Printer size={16} /> Print Statement
+      <Printer size={16} /> {label}
     </button>
   );
 }
